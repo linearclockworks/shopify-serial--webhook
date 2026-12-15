@@ -17,6 +17,8 @@ SHOPIFY_TOKEN = os.environ.get('SHOPIFY_ACCESS_TOKEN', '')
 GOOGLE_SHEET_ID = os.environ.get('GOOGLE_SHEET_ID', '')
 GOOGLE_SHEET_ID_CLEARTIME = os.environ.get('GOOGLE_SHEET_ID_CLEARTIME', '')
 GOOGLE_CREDS_JSON = os.environ.get('GOOGLE_CREDENTIALS', '')
+BRYAN_CUSTOMER_ID = os.environ.get('BRYAN_CUSTOMER_ID', '').strip()
+BRYAN_CUSTOMER_EMAIL = os.environ.get('BRYAN_CUSTOMER_EMAIL', 'bryannmj@sandedandbranded.com').strip()
 
 CLEARTIME_SKU_PREFIXES = ['CT', 'FA', 'MP', 'KIT', 'LED', 'HZ']
 
@@ -382,8 +384,25 @@ def get_sled_replacement_variant():
         return None, '0.00'
 
 
+def resolve_bryan_customer():
+    """Return Bryan Crider's exact customer dict so Shopify never creates duplicate customer records."""
+    if BRYAN_CUSTOMER_ID and BRYAN_CUSTOMER_ID.isdigit():
+        return {'id': int(BRYAN_CUSTOMER_ID)}
+    if BRYAN_CUSTOMER_EMAIL:
+        res = shopify_api_call(f"customers/search.json?query=email:{BRYAN_CUSTOMER_EMAIL}")
+        customers = (res or {}).get('customers') or []
+        if customers:
+            return {'id': int(customers[0]['id'])}
+        return {
+            'first_name': 'Bryan',
+            'last_name': 'Crider',
+            'email': BRYAN_CUSTOMER_EMAIL
+        }
+    return {'first_name': 'Bryan', 'last_name': 'Crider'}
+
+
 def create_sled_order_for_bryan(orig_order_number, sled_item_titles):
-    """Create a $0.00 order assigned to Bryan Crider for 'Sled replacement' products at no charge"""
+    """Create a $0.00 order assigned to the single real Bryan Crider profile for 'Sled replacement' products"""
     try:
         sled_variant_id, _ = get_sled_replacement_variant()
 
@@ -403,10 +422,7 @@ def create_sled_order_for_bryan(orig_order_number, sled_item_titles):
 
         new_order = {
             'order': {
-                'customer': {
-                    'first_name': 'Bryan',
-                    'last_name': 'Crider'
-                },
+                'customer': resolve_bryan_customer(),
                 'shipping_address': {
                     'first_name': 'Bryan',
                     'last_name': 'Crider'
