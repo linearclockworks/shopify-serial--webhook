@@ -21,6 +21,11 @@ BRYAN_CUSTOMER_ID = os.environ.get('BRYAN_CUSTOMER_ID', '').strip()
 BRYAN_CUSTOMER_EMAIL = os.environ.get('BRYAN_CUSTOMER_EMAIL', 'bryannmj@sandedandbranded.com').strip()
 
 CLEARTIME_SKU_PREFIXES = ['CT', 'FA', 'MP', 'KIT', 'LED', 'HZ']
+INTERNAL_EMAILS = {
+    'lindsay@tsmworks.com',
+    'lindsay@linearclockworks.com',
+    'now@linearclockworks.com',
+}
 
 
 def get_google_sheet(is_cleartime=False, worksheet_name=None):
@@ -699,6 +704,20 @@ def process_order(order_data, add_featured_tag=False, force=False):
     # Immediately skip companion sled orders to prevent webhook loops
     raw_tags = order_data.get('tags', '') or ''
     order_tags = [t.strip().lower() for t in raw_tags.split(',') if t.strip()]
+    order_note = (order_data.get('note') or '').lower()
+    customer_email = str(
+        order_data.get('email')
+        or ((order_data.get('customer') or {}).get('email'))
+        or ''
+    ).strip().lower()
+    explicit_assemble = any(
+        tag in order_tags for tag in ('assemble-only', 'bryan-service-assemble-only', 'bryan-service-assemble-and-ship')
+    )
+    is_bare_clock_order = (
+        any(marker in tag for marker in ('bare-clock', 'bare clock') for tag in order_tags)
+        or any(marker in order_note for marker in ('bare-clock', 'bare clock'))
+        or (customer_email in INTERNAL_EMAILS and not explicit_assemble)
+    )
     if 'sled' in order_tags or 'bryan crider' in order_tags:
         print(f"⏭️ Skipping automated companion sled order: {order_number}")
         return {'status': 'skipped', 'reason': 'sled_companion_order', 'order': order_number}
@@ -829,7 +848,7 @@ def process_order(order_data, add_featured_tag=False, force=False):
         if lck_serials or cleartime_serials:
             add_serial_to_order_note(order_id, lck_serials, cleartime_serials)
 
-        if bryan_sled_items:
+        if bryan_sled_items and not is_bare_clock_order:
             create_sled_order_for_bryan(order_number, bryan_sled_items)
 
         if had_errors:
